@@ -5,7 +5,7 @@
 **You work for the AI now.** A witty browser game where the AI is the boss and you are the worker.
 Built for Pollinations quest [#23938](https://github.com/pollinations/pollinations/issues/23938).
 
-![Token Employee gameplay screenshot](screenshot.png)
+![Token Employee gameplay screenshot](public/screenshot.png)
 
 - **Live app:** https://token-employee-xr86m0.freebuff.site
 - **Repository:** https://github.com/Dolfijn004/token-employee
