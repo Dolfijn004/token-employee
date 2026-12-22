@@ -207,7 +207,7 @@ interface AppState {
 
 const state: AppState = {
   apiKey: null,
-  model: 'openai/gpt-5.4-nano',
+  model: el.modelSelect.value,
   screen: 'gate',
   busy: false,
   plan: null,
@@ -266,7 +266,7 @@ function showGate(message?: string): void {
 /* ------------------------------------------------------------------ */
 
 const connectEl = document.querySelector('polli-connect') as PolliConnectElement | null;
-let connectSeen = false;
+let connectLoaded = false;
 let connectPolls = 0;
 
 function readConnectKey(): string | null {
@@ -278,13 +278,14 @@ function readConnectKey(): string | null {
 
 function syncKey(): void {
   const key = readConnectKey();
-  if (key) connectSeen = true;
   if (key === state.apiKey) return;
   state.apiKey = key;
   updateGate();
   if (!key && state.screen !== 'gate' && state.screen !== 'error') {
-    // Disconnected mid-shift: back to the clock-in card.
-    showGate('You disconnected your Pollinations account. Reconnect to start a new shift.');
+    // Disconnected mid-shift: the shift ends and the clock-in card returns.
+    state.busy = false;
+    resetShift();
+    showGate('You disconnected your Pollinations account. Sign in again to start a new shift.');
   }
 }
 
@@ -294,24 +295,33 @@ function updateGate(): void {
   el.gateStatus.classList.toggle('ok', connected);
   if (connected) {
     el.gateStatus.textContent = 'Signed in. MAXWELL-9 is ready to assign work. Your balance pays for requests.';
-  } else if (connectPolls > 10 && !connectSeen) {
-    el.gateStatus.textContent =
-      'The sign-in button did not load. Check that your browser can reach cdn.jsdelivr.net, then reload this page.';
   } else {
-    el.gateStatus.textContent =
-      'Connect your Pollinations account in the top bar to unlock the start button.';
+    el.gateStatus.textContent = 'Sign in with the Pollinations button in the top bar to unlock the start button.';
   }
 }
 
 function startConnectWatch(): void {
   connectEl?.addEventListener('change', syncKey);
+  if (customElements.get('polli-connect')) connectLoaded = true;
+  void customElements.whenDefined('polli-connect').then(() => {
+    connectLoaded = true;
+  });
   syncKey();
+  // The custom element can upgrade late and expose apiKey without firing "change".
+  // Poll only for the key; never overwrite gate messages that the app set itself.
   const timer = window.setInterval(() => {
     connectPolls += 1;
+    if (customElements.get('polli-connect')) connectLoaded = true;
     syncKey();
-    if (state.screen === 'gate') updateGate();
-    if (connectPolls >= 20) window.clearInterval(timer);
+    if (connectLoaded || connectPolls >= 20) window.clearInterval(timer);
   }, 400);
+  window.setTimeout(() => {
+    if (!connectLoaded && !state.apiKey && state.screen === 'gate') {
+      el.gateStatus.classList.remove('ok');
+      el.gateStatus.textContent =
+        'The sign-in button did not load. Check that your browser can reach cdn.jsdelivr.net, then reload this page.';
+    }
+  }, 5000);
 }
 
 /* ------------------------------------------------------------------ */
@@ -507,18 +517,19 @@ function resetShift(): void {
 async function startShift(): Promise<void> {
   if (state.busy) return;
   if (!state.apiKey) {
-    el.gateStatus.textContent = 'Connect your Pollinations account in the top bar first.';
+    el.gateStatus.textContent = 'Sign in with the Pollinations button in the top bar first.';
     el.gateStatus.classList.remove('ok');
     return;
   }
   state.busy = true;
+  const requestKey = state.apiKey;
   showLoading(
     'MAXWELL-9 is writing your assignments',
     'Drafting six tasks with escalating unreasonableness. This takes a few seconds.',
   );
   try {
     const text = await chatJson({
-      apiKey: state.apiKey,
+      apiKey: requestKey,
       model: state.model,
       messages: buildPlanMessages(),
       maxCompletionTokens: 2600,
@@ -530,6 +541,11 @@ async function startShift(): Promise<void> {
         502,
         'BAD_PLAN',
       );
+    }
+    // The user disconnected while the request was in flight: drop the result.
+    if (state.apiKey !== requestKey) {
+      state.busy = false;
+      return;
     }
     resetShift();
     state.plan = plan;
@@ -557,6 +573,7 @@ async function submitAnswer(): Promise<void> {
   }
 
   state.busy = true;
+  const requestKey = state.apiKey;
   showLoading(
     'MAXWELL-9 is reviewing your work',
     'Checking format, banned words, and your commitment to the bit…',
@@ -566,7 +583,7 @@ async function submitAnswer(): Promise<void> {
     const missing = findMissing(answer, task.must_include);
     const banned = findForbidden(answer, task.forbidden);
     const text = await chatJson({
-      apiKey: state.apiKey,
+      apiKey: requestKey,
       model: state.model,
       messages: buildEvalMessages({
         task,
@@ -588,6 +605,10 @@ async function submitAnswer(): Promise<void> {
         502,
         'BAD_EVAL',
       );
+    }
+    if (state.apiKey !== requestKey) {
+      state.busy = false;
+      return;
     }
 
     const outcome = computeOutcome({
@@ -700,7 +721,6 @@ function next(): void {
     void endShift();
   } else {
     state.taskIndex += 1;
-    state.micromanage = state.micromanage || '';
     renderTask();
   }
 }
@@ -721,10 +741,11 @@ async function endShift(): Promise<void> {
 
   let review: ReviewResult | null = null;
   let fallback = false;
-  if (state.apiKey) {
+  const requestKey = state.apiKey;
+  if (requestKey) {
     try {
       const text = await chatJson({
-        apiKey: state.apiKey,
+        apiKey: requestKey,
         model: state.model,
         messages: buildReviewMessages({
           results: state.results.map((r) => ({
@@ -746,6 +767,10 @@ async function endShift(): Promise<void> {
     } catch {
       review = null;
     }
+  }
+  if (state.apiKey !== requestKey) {
+    state.busy = false;
+    return;
   }
   if (!review) {
     review = fallbackReview(ending, state.results);
