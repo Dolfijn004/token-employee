@@ -330,6 +330,58 @@ function str(value: unknown, max: number): string {
   return value.replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+// Cut at a word boundary and mark the cut, so live model text never ends mid-word.
+function clip(text: string, max: number): string {
+  const s = text.replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  const base = (lastSpace > max * 0.5 ? cut.slice(0, lastSpace) : cut).replace(/[\s,;:.!?—–-]+$/u, '');
+  return `${base}…`;
+}
+
+// Models often wrap a quote in its own quotation marks; the UI adds its own.
+function stripQuotes(text: string): string {
+  let s = text.trim();
+  let prev = '';
+  while (s !== prev) {
+    prev = s;
+    s = s.replace(/^[“”"‘’']+/, '').replace(/[“”"‘’']+$/, '').trim();
+  }
+  // A lone leftover double quote (for example "Q3 FLAGS READY” stamped") is model noise: drop it.
+  if ((s.match(/[“”"]/g) || []).length === 1) s = s.replace(/[“”"]/g, '').trim();
+  return s;
+}
+
+function dedupe(list: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of list) {
+    const key = item.toLowerCase().replace(/[“”"'.!?:;]+/g, '').trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+// A micro-order must be a clean, short style rule that cannot fight the next task's own rules.
+function cleanMicromanage(raw: unknown): string {
+  let s = stripQuotes(str(raw, 160));
+  s = s.replace(/^next time\b[,:;\s-]*/i, '').trim();
+  s = stripQuotes(s).replace(/[.…!?;:]+$/u, '').trim();
+  if (!s) return '';
+  if (
+    /\b\d+\s*words?\b/i.test(s) ||
+    /\bword count\b/i.test(s) ||
+    /\bwords?\s+(under|over|limit|cap|minimum|maximum)\b/i.test(s) ||
+    /\bsyllables?\b/i.test(s)
+  ) {
+    return '';
+  }
+  return clip(s, 100);
+}
+
 function strList(value: unknown, maxItems: number, maxLen: number): string[] {
   if (!Array.isArray(value)) return [];
   const out: string[] = [];
@@ -349,6 +401,24 @@ function num(value: unknown): number | null {
   return null;
 }
 
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+};
+
+// If the format itself fixes the length (for example "three lines, exactly 4 words each" = 12 words),
+// the word range must include that total or the task is impossible to win.
+function forcedWordTotal(format: string): number | null {
+  const per =
+    format.match(/each (?:line|bullet|row|clause|item)[^.]*?(\d+)\s+words?\b/i) ||
+    format.match(/exactly\s+(\d+)\s+words?\s+(?:per|each|a)\s+(?:line|bullet|row|clause)/i);
+  const total = format.match(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:lines?|bullets?|rows?|clauses?)\b/i);
+  if (!per || !total) return null;
+  const perLine = Number(per[1]);
+  const lines = Number(total[1]) || NUMBER_WORDS[total[1].toLowerCase()] || 0;
+  if (!perLine || !lines) return null;
+  return perLine * lines;
+}
+
 export function validatePlan(raw: unknown): ShiftPlan | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -357,15 +427,20 @@ export function validatePlan(raw: unknown): ShiftPlan | null {
   for (const item of rawTasks) {
     if (!item || typeof item !== 'object') continue;
     const t = item as Record<string, unknown>;
-    const title = str(t.title, 70);
-    const memo = str(t.memo, 600);
-    const format = str(t.format, 180);
+    const title = clip(str(t.title, 300), 70);
+    const memo = clip(str(t.memo, 900), 600);
+    const format = clip(str(t.format, 1000), 360);
     if (title.length < 2 || memo.length < 12 || format.length < 3) continue;
 
     const minRaw = num(t.min_words);
     const maxRaw = num(t.max_words);
-    const min_words = Math.round(clamp(minRaw ?? 25, 8, 150));
-    const max_words = Math.round(clamp(maxRaw ?? min_words + 65, min_words + 15, 240));
+    let min_words = Math.round(clamp(minRaw ?? 25, 8, 150));
+    let max_words = Math.round(clamp(maxRaw ?? min_words + 65, min_words + 15, 240));
+    const forced = forcedWordTotal(format);
+    if (forced !== null) {
+      min_words = Math.min(min_words, forced);
+      max_words = Math.max(max_words, forced);
+    }
 
     const baseRaw = num(t.base_pay);
     const base_pay = Math.round(clamp(baseRaw ?? 100 + tasks.length * 25, 80, 280));
@@ -375,8 +450,8 @@ export function validatePlan(raw: unknown): ShiftPlan | null {
       title: title.toUpperCase(),
       memo,
       format,
-      must_include: strList(t.must_include, 3, 40),
-      forbidden: strList(t.forbidden, 4, 24),
+      must_include: dedupe(strList(t.must_include, 5, 40)).slice(0, 3),
+      forbidden: dedupe(strList(t.forbidden, 6, 24)).slice(0, 4),
       min_words,
       max_words,
       base_pay,
@@ -426,22 +501,22 @@ export function validateEval(raw: unknown): EvalResult | null {
   return {
     score,
     verdict,
-    boss_line: str(obj.boss_line, 260) || 'Noted. Filed. Regretted.',
+    boss_line: clip(str(obj.boss_line, 400), 240) || 'Noted. Filed. Regretted.',
     checks,
-    micromanage: str(obj.micromanage, 110),
-    highlight: str(obj.highlight, 80),
+    micromanage: cleanMicromanage(obj.micromanage),
+    highlight: stripQuotes(clip(stripQuotes(str(obj.highlight, 240)), 90)),
   };
 }
 
 export function validateReview(raw: unknown): ReviewResult | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
-  const remarks = str(obj.remarks, 520);
+  const remarks = clip(str(obj.remarks, 900), 480);
   if (remarks.length < 4) return null;
   return {
     remarks,
-    highlights: strList(obj.highlights, 4, 110),
-    share_line: str(obj.share_line, 130) || 'You are hired. Unfortunately, you already were.',
+    highlights: strList(obj.highlights, 4, 300).map((h) => clip(stripQuotes(h), 100)),
+    share_line: stripQuotes(clip(str(obj.share_line, 300), 120)) || 'You are hired. Unfortunately, you already were.',
   };
 }
 
@@ -465,7 +540,7 @@ export function fallbackReview(ending: Ending, results: TaskResult[]): ReviewRes
 /* Prompts                                                            */
 /* ------------------------------------------------------------------ */
 
-const SCHEMA_PLAN = `{"corporate_note":"one short welcome line to the new worker, max 160 characters","tasks":[{"title":"2-6 word title in caps","memo":"1-3 sentences assigning the task, in boss voice","format":"one clear structural rule the worker must follow","must_include":["1-2 short phrases the worker must use verbatim"],"forbidden":["2-3 single words the worker must not use"],"min_words":25,"max_words":85,"base_pay":100}]}`;
+const SCHEMA_PLAN = `{"corporate_note":"one short welcome line to the new worker, max 160 characters","tasks":[{"title":"2-6 word title in caps","memo":"1-3 sentences assigning the task, in boss voice","format":"one clear structural rule the worker must follow, max 2 short sentences and max 220 characters","must_include":["1-2 short phrases the worker must use verbatim"],"forbidden":["2-3 single words the worker must not use"],"min_words":25,"max_words":85,"base_pay":100}]}`;
 
 export function buildPlanMessages(): ChatMessage[] {
   const system = [
@@ -474,7 +549,10 @@ export function buildPlanMessages(): ChatMessage[] {
     `Design one shift: exactly ${TASK_COUNT} absurd but clearly solvable text tasks for one human worker.`,
     'Escalation: task 1 is an ordinary office chore with mild weirdness. Each task gets a little stranger, more demanding and more unreasonable, and task 6 is a surreal, glorious peak of corporate nonsense.',
     'Every task must be answerable as plain text in 25-100 words in under two minutes, with no research, no tools, no images and no personal data.',
+    'Every memo must stand completely alone: include every fact, list, document name or example the worker needs inside the memo itself. Never refer to attachments, provided summaries, inboxes, documents "below", earlier messages or anything the worker cannot see, because the worker only ever sees the memo.',
+    'must_include holds 1-2 unique, short phrases that the format naturally requires; never list the same phrase twice. forbidden holds 2-3 unique single ordinary words that never appear inside a required phrase, the format rule or any word the worker must write.',
     'Each task needs: a format rule (for example a list, a haiku, a short announcement, a dialogue, a single sentence), 1-2 required verbatim phrases, 2-3 forbidden single words, a word range of 25-110 words, and a base_pay that rises from 100 to 250.',
+    'Keep every format rule short: at most 2 sentences and at most 220 characters. Check the math between format and word range: the worker must be able to satisfy both at once. If the format fixes the exact length (for example "exactly three lines with exactly 4 words each" = 12 words), set min_words below that total and max_words above it; never set min_words higher than what the format forces.',
     'Make the rules concrete and checkable. The comedy comes from a boring office suddenly demanding something ridiculous in a very specific format.',
     'Keep it PG-13. No slurs, no sexual content, no real people or brands, no illegal or harmful instructions, no requests for personal information.',
     'Respond with one JSON object only, no markdown, no commentary, in exactly this shape:',
@@ -491,7 +569,7 @@ export function buildPlanMessages(): ChatMessage[] {
   ];
 }
 
-const SCHEMA_EVAL = `{"score":0,"verdict":"approved|probation|rejected","boss_line":"max 200 characters, in character, reacting to what the worker actually wrote","checks":[{"label":"Followed the format","pass":true},{"label":"Used required phrases","pass":true},{"label":"Avoided banned words","pass":true},{"label":"Within word count","pass":true},{"label":"Committed to the bit","pass":true}],"micromanage":"short petty extra rule for the next task, max 12 words, or empty string","highlight":"a short phrase from the worker's text that you judged, max 60 characters"}`;
+const SCHEMA_EVAL = `{"score":0,"verdict":"approved|probation|rejected","boss_line":"max 200 characters, in character, reacting to what the worker actually wrote","checks":[{"label":"Followed the format","pass":true},{"label":"Used required phrases","pass":true},{"label":"Avoided banned words","pass":true},{"label":"Within word count","pass":true},{"label":"Committed to the bit","pass":true}],"micromanage":"petty style rule for the next task, imperative, max 10 words, never about word counts or limits, or empty string","highlight":"exact phrase copied from the worker's text, max 60 characters, without quotation marks"}`;
 
 export function buildEvalMessages(input: {
   task: Task;
@@ -510,7 +588,8 @@ export function buildEvalMessages(input: {
     'Scoring rubric: 90-100 = every rule followed, right format, creative and fully committed. 70-89 = most rules followed, minor slips or slightly flat. 45-69 = a clear rule broken, or low effort. 0-44 = barely tried, off-topic, or refused.',
     'The worker is playing a game and is expected to comply with absurd but harmless requests. Refusing, complaining about the task, or explaining that you are an AI instead of doing the work scores at most 20.',
     'Rule violations cap the score: a missing required phrase, a forbidden word, or a broken format rule caps it at 60 each. Wrong word count caps it at 75.',
-    'micromanage: if the score is below 85, add ONE petty extra rule (max 12 words) that will apply to the next task, for example "Use the word DELIGHTFUL in every sentence" or "No letter e in your next answer" or "Write next time as a single sentence". Otherwise return an empty string.',
+    'micromanage: if the score is below 85, add ONE petty style rule for the next task (an imperative sentence, max 10 words), for example "Mention the word SYNERGY in every sentence" or "End every line with an exclamation mark" or "Write only in the third person". Never mention word counts, word limits, letter counts, syllable counts, time limits or "next time", and never add a rule that could conflict with another task. Otherwise return an empty string.',
+    'highlight: copy one exact phrase from the worker answer, max 60 characters, without quotation marks. Return an empty string if nothing stands out.',
     'checks: between 4 and 5 items. The first four labels must be exactly "Followed the format", "Used required phrases", "Avoided banned words", "Within word count". Add a fifth "Committed to the bit" when useful.',
     'Respond with one JSON object only, no markdown. Shape:',
     SCHEMA_EVAL,
@@ -561,7 +640,7 @@ export function buildReviewMessages(input: {
     'You are MAXWELL-9, writing the final performance review for one human worker at TOKEN EMPLOYEE.',
     'You are dry, petty, corporate and weirdly proud. Mention specific things the worker actually wrote. Never break character.',
     'Respond with one JSON object only, no markdown, in this shape:',
-    '{"remarks":"your closing speech, 2-4 sentences, max 420 characters","highlights":["2-3 short memorable moments from the shift, each max 90 characters"],"share_line":"one proud, funny boss line for the worker to share, max 110 characters, first person as MAXWELL-9"}',
+    '{"remarks":"your closing speech, 2-4 sentences, max 420 characters","highlights":["2-3 short memorable moments from the shift, each max 90 characters, without quotation marks"],"share_line":"one proud, funny boss line for the worker to share, max 110 characters, without quotation marks, first person as MAXWELL-9"}',
   ].join('\n');
 
   const payload = {

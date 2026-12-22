@@ -331,7 +331,119 @@ describe('endings', () => {
   });
 });
 
+describe('live-response cleanup', () => {
+  it('dedupes repeated required phrases and banned words in a plan', () => {
+    const plan = validatePlan({
+      tasks: Array.from({ length: 6 }, () => ({
+        title: 'ok',
+        memo: 'This memo is long enough to stand alone.',
+        format: 'Bullets',
+        must_include: ['Justification:', 'Justification:', 'Priority:'],
+        forbidden: ['the', 'THE', 'money'],
+      })),
+    });
+    expect(plan).not.toBeNull();
+    expect(plan!.tasks[0].must_include).toEqual(['Justification:', 'Priority:']);
+    expect(plan!.tasks[0].forbidden).toEqual(['the', 'money']);
+  });
+
+  it('drops or cleans micromanage orders that could fight the next task', () => {
+    const base = { score: 70, boss_line: 'Fine.', checks: [] };
+    const countRule = validateEval({ ...base, micromanage: 'Next time, keep total words under 80 exactly.' })!;
+    expect(countRule.micromanage).toBe('');
+    const numeric = validateEval({ ...base, micromanage: 'Use at most 12 words.' })!;
+    expect(numeric.micromanage).toBe('');
+    const ok = validateEval({ ...base, micromanage: '“Mention the word SYNERGY in every sentence.”' })!;
+    expect(ok.micromanage).toBe('Mention the word SYNERGY in every sentence');
+  });
+
+  it('strips duplicate quotation marks and clips highlights at a word boundary', () => {
+    const quoted = validateEval({ score: 80, boss_line: 'Ok.', checks: [], highlight: '“Mission complete. Staples are found.”' })!;
+    expect(quoted.highlight).toBe('Mission complete. Staples are found.');
+    const long = validateEval({
+      score: 80,
+      boss_line: 'Ok.',
+      checks: [],
+      highlight: 'Justification: This modest allocation of office supplies keeps departmental morale high and photocopying cheerful.',
+    })!;
+    expect(long.highlight.length).toBeLessThanOrEqual(90);
+    expect(long.highlight.endsWith('…')).toBe(true);
+    expect(long.highlight).not.toMatch(/\s…$/);
+    expect(long.highlight).toContain('high');
+  });
+
+  it('widens the word range when the format fixes the total length', () => {
+    const haiku = {
+      title: 'Haiku',
+      memo: 'Write a compact verse for the committee today.',
+      format: 'Write exactly three lines. Each line must have exactly 4 words.',
+      must_include: [],
+      forbidden: [],
+      min_words: 25,
+      max_words: 60,
+    };
+    const plan = validatePlan({ tasks: Array.from({ length: 6 }, () => haiku) })!;
+    expect(plan.tasks[0].min_words).toBe(12);
+    expect(plan.tasks[0].max_words).toBe(60);
+  });
+
+  it('keeps long format rules intact and clips only at word boundaries', () => {
+    const liveFormat =
+      'Write exactly four sections, in this order, each heading followed by one sentence: Summary:, Root Cause:, Immediate Action:, Verification:. In the Summary sentence, include the exact phrase Incident #404: Calm verbatim.';
+    const make = (format: string) =>
+      validatePlan({ tasks: Array.from({ length: 6 }, () => ({ title: 'ok', memo: 'This memo is long enough to stand.', format, must_include: [], forbidden: [] })) })!;
+    expect(make(liveFormat).tasks[0].format).toBe(liveFormat);
+    const huge = Array.from({ length: 200 }, (_, i) => `token${i}`).join(' ');
+    const clipped = make(huge).tasks[0].format;
+    expect(clipped.length).toBeLessThanOrEqual(360);
+    expect(clipped.endsWith('…')).toBe(true);
+    expect(clipped).toMatch(/token\d+…$/);
+  });
+
+  it('cleans review quotes and bounds long remarks at word boundaries', () => {
+    const r = validateReview({
+      remarks: 'word '.repeat(150),
+      highlights: ['“Folder by Vowel” — tidy enough to purr; Compliance hugged', 'Q3 FLAGS READY” stamped, filed'],
+      share_line: '“You are hired.”',
+    })!;
+    expect(r.share_line).toBe('You are hired.');
+    expect(r.highlights[0].startsWith('“')).toBe(false);
+    expect(r.highlights[1]).toBe('Q3 FLAGS READY stamped, filed');
+    expect(r.remarks.length).toBeLessThanOrEqual(480);
+    expect(r.remarks.endsWith('…')).toBe(true);
+  });
+});
+
 describe('prompts', () => {
+  it('plan and review prompts guard against live-response pitfalls', () => {
+    const plan = buildPlanMessages()[0].content;
+    expect(plan).toContain('Never refer to attachments');
+    expect(plan).toContain('never list the same phrase twice');
+    expect(plan).toContain('Check the math between format and word range');
+    expect(plan).toContain('max 220 characters');
+    const ev = buildEvalMessages({
+      task: makeTask(1),
+      answer: 'x',
+      micromanage: '',
+      moodLabel: 'WATCHING',
+      words: 1,
+      missing: [],
+      forbidden: [],
+      taskNumber: 1,
+      patience: 50,
+    })[0].content;
+    expect(ev).toContain('Never mention word counts');
+    expect(ev).toContain('without quotation marks');
+    expect(buildReviewMessages({
+      results: [],
+      paycheck: 0,
+      patience: 50,
+      avg: 0,
+      ending: computeEnding({ fired: false, avg: 0, patience: 50, completed: 0 }),
+      fired: false,
+    })[0].content).toContain('without quotation marks');
+  });
+
   it('plan prompt asks for six JSON tasks', () => {
     const msgs = buildPlanMessages();
     expect(msgs).toHaveLength(2);

@@ -103,7 +103,7 @@ explanations on the error screen.
 npm install
 npm run dev       # http://localhost:3000
 npm run typecheck
-npm test          # 37 unit tests (game logic + Pollinations client)
+npm test          # 44 unit tests (game logic + Pollinations client)
 npm run build     # outputs dist/
 npm run preview
 ```
@@ -153,7 +153,25 @@ public/screenshot.png    1600x900 (16:9) screenshot of the real app, taken in a 
   Playwright, using a mocked `gen.pollinations.ai` response and a stubbed `polli-connect` element.
   The real Pollinations request shape was verified against the docs, and the 8 requests the app
   sent (endpoint, bearer header, model, `response_format`, token caps) were inspected.
-- Not verified with a live Pollinations account key: no real user key was used.
+- **Live end-to-end shifts with a real Pollinations account key (2026-12-22):** three full shifts
+  were played on the live site through the real `<polli-connect>` widget, signed in with a real
+  account and `openai/gpt-5.4-nano` (no mocks). All 24 requests (3 plans, 18 reviews, 3 closing
+  reviews) returned HTTP 200. Plan call ~8-18 s, reviews 5-15 s, closing review ~5 s. Results:
+  shift 1 grade S, VP OF OBEDIENCE, ₵1272, average 92/100; shift 2 grade S, VP OF OBEDIENCE,
+  ₵1395, average 94/100; shift 3 (on the fixed build) grade S, VP OF OBEDIENCE, ₵1296, average
+  97/100. Payslip, remarks, highlights, share text and copy-result all worked. Each review used
+  about 1.0k-1.4k tokens in total.
+- Bugs that only appeared with live model output, now fixed and covered by tests: a memo that
+  pointed to a missing "inbox summary" (the plan prompt now demands self-contained memos); a
+  repeated required phrase (deduped); doubled quotation marks around highlights (stripped);
+  highlights cut mid-word (clipped at word boundaries); a micro-order ending in a double period
+  and asking for a word limit that could clash with the next task (cleaned and filtered, with
+  tighter prompt rules); a FORMAT rule cut off mid-sentence at 180 characters (now kept up to
+  360 and clipped at word boundaries); and a plan whose format fixed 3 lines of 4 words (12
+  words) while the word range demanded 25-60 (the word range now widens to fit a fixed format,
+  and the plan prompt explains the math); and a stray unmatched quote left inside a closing
+  review highlight (stripped). Shift 3 on the fixed build confirmed the format, highlight and
+  micro-order fixes held with live output.
 
 ## Credits
 
