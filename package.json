@@ -1,0 +1,23 @@
+{
+  "name": "token-employee",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Token Employee — a browser game where the AI is the boss and you are the worker. Built on Pollinations.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/space-grotesk": "^5.2.8",
+    "@fontsource/ibm-plex-mono": "^5.2.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2",
+    "vite": "^7.1.5",
+    "vitest": "^3.2.4"
+  }
+}

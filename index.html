@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#191712" />
+    <meta
+      name="description"
+      content="Token Employee: a browser game where the AI is the boss and you are the worker. Do absurd tasks, get reviewed, get paid in compute credits."
+    />
+    <title>Token Employee — you work for the AI now</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23191712'/%3E%3Crect x='10' y='14' width='44' height='34' rx='6' fill='%23ffc61a'/%3E%3Crect x='18' y='24' width='9' height='11' fill='%23191712'/%3E%3Crect x='37' y='24' width='9' height='11' fill='%23191712'/%3E%3Crect x='22' y='40' width='20' height='4' fill='%23191712'/%3E%3C/svg%3E"
+    />
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.20/dist/connect.js"
+    ></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="topbar">
+      <div class="brand" aria-label="Token Employee">
+        TOKEN <span>EMPLOYEE</span>
+      </div>
+
+      <div class="hud" id="hud" hidden>
+        <div class="chip">
+          <span class="chip-k">Paycheck</span>
+          <span class="chip-v" id="hud-pay">₵0</span>
+        </div>
+        <div class="chip">
+          <span class="chip-k">Patience</span>
+          <div
+            class="meter"
+            id="hud-patience-meter"
+            role="progressbar"
+            aria-label="Boss patience"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="50"
+          >
+            <div class="meter-fill" id="hud-patience-fill"></div>
+          </div>
+        </div>
+        <div class="chip chip-pos">
+          <span class="chip-k">Position</span>
+          <span class="chip-v" id="hud-position">Probationary Prompt Wrangler</span>
+        </div>
+      </div>
+
+      <div class="connect-wrap" id="connect-wrap">
+        <polli-connect budget="2" expiry="1" models="text"></polli-connect>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- ============ GATE / LANDING ============ -->
+      <section id="screen-gate" class="screen" aria-labelledby="gate-title">
+        <div class="gate-grid">
+          <div class="gate-hero">
+            <p class="eyebrow">A Pollinations shift · issue #23938</p>
+            <h1 id="gate-title" class="display">
+              YOU WORK<br />FOR THE <span class="hl">AI</span> NOW.
+            </h1>
+            <p class="lede">
+              A six-task shift under <strong>MAXWELL-9</strong>, Director of Synergy. The machine
+              assigns the work. You answer in your own words. It reviews you, pays or docks your
+              <strong>compute credits</strong>, and decides if you still have a job.
+            </p>
+
+            <ol class="how">
+              <li>
+                <span class="how-n">1</span>
+                <div>
+                  <strong>Read the memo.</strong> Every task has rules. Later ones get stranger and
+                  stricter. Comply, and commit to the bit.
+                </div>
+              </li>
+              <li>
+                <span class="how-n">2</span>
+                <div>
+                  <strong>Type your deliverable.</strong> Demands escalate. MAXWELL-9 may start
+                  micromanaging you with extra orders.
+                </div>
+              </li>
+              <li>
+                <span class="how-n">3</span>
+                <div>
+                  <strong>Get graded and paid.</strong> Good work earns credits and patience. Bad
+                  work earns deductions and a performance review.
+                </div>
+              </li>
+            </ol>
+
+            <div class="boss-preview" aria-hidden="true">
+              <svg viewBox="0 0 260 200" class="boss-svg">
+                <line x1="130" y1="30" x2="130" y2="44" stroke="#b8ff5a" stroke-width="3" />
+                <circle cx="130" cy="24" r="6" fill="#ffc61a" class="bulb" />
+                <rect x="25" y="44" width="210" height="140" rx="16" fill="#221f18" stroke="#3a352a" stroke-width="3" />
+                <rect x="42" y="58" width="176" height="112" rx="8" fill="#0c1712" />
+                <path d="M86 94 h22 v24 h-22 z M152 94 h22 v24 h-22 z" fill="#b8ff5a" />
+                <path d="M108 140 Q130 154 152 140" fill="none" stroke="#b8ff5a" stroke-width="6" stroke-linecap="round" />
+              </svg>
+              <p class="boss-quote">
+                “Welcome aboard. Your enthusiasm is noted and will be used against you.”
+                <span>— MAXWELL-9</span>
+              </p>
+            </div>
+          </div>
+
+          <aside class="clockin" aria-labelledby="clockin-title">
+            <div class="clockin-head">
+              <h2 id="clockin-title">CLOCK IN</h2>
+              <span class="clockin-tag">FORM TE-23938</span>
+            </div>
+
+            <div class="clockin-row">
+              <span class="row-k">Sign-in</span>
+              <p class="row-v">
+                Use <strong>Connect your Pollinations account</strong> in the top bar. This app
+                never sees or stores a password, and it never asks you to paste an API key.
+              </p>
+            </div>
+
+            <div class="clockin-row">
+              <span class="row-k">Billing</span>
+              <p class="row-v">
+                Requests go to Pollinations with your own connected balance, from your
+                <strong>paid balance or quest credit</strong>. One full shift makes 8 small text
+                requests and costs roughly <strong>$0.01 or less</strong> on the default model. You
+                set the spending limit on the Pollinations consent screen.
+              </p>
+            </div>
+
+            <div class="clockin-row">
+              <label class="row-k" for="model-select">Boss engine</label>
+              <div class="row-v">
+                <select id="model-select" class="select">
+                  <option value="openai/gpt-5.4-nano" selected>
+                    GPT-5.4 Nano — default, quest-credit friendly
+                  </option>
+                  <option value="openai/gpt-5.6-luna">
+                    GPT-5.6 Luna — quest-credit friendly
+                  </option>
+                  <option value="deepseek/deepseek-v4.1-flash-1017">
+                    DeepSeek V4.1 Flash — quest-credit friendly
+                  </option>
+                  <option value="z-ai/glm-5.3-flash">GLM-5.3 Flash — quest-credit friendly</option>
+                  <optgroup label="Paid-only extras (not covered by quest credit)">
+                    <option value="anthropic/claude-haiku-4.5">Claude Haiku 4.5 — paid-only</option>
+                    <option value="anthropic/claude-sonnet-4.6">Claude Sonnet 4.6 — paid-only</option>
+                  </optgroup>
+                </select>
+                <p class="model-note" id="model-note" aria-live="polite">
+                  The default works on quest credit. Paid-only models are optional and need a paid
+                  balance.
+                </p>
+              </div>
+            </div>
+
+            <button id="btn-start" class="btn btn-primary btn-big" type="button" disabled>
+              CLOCK IN — START SHIFT
+            </button>
+            <p class="gate-status" id="gate-status" role="status" aria-live="polite">
+              Connect your Pollinations account in the top bar to unlock the start button.
+            </p>
+            <p class="fineprint">
+              Text only. About 2–4 minutes per task. Your answers and scores stay in this browser
+              tab.
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============ LOADING ============ -->
+      <section id="screen-loading" class="screen" aria-live="polite" hidden>
+        <div class="loading-card">
+          <div class="spinner" aria-hidden="true"></div>
+          <h2 id="loading-title">MAXWELL-9 is writing your assignments</h2>
+          <p id="loading-text">Drafting six tasks with escalating unreasonableness…</p>
+          <div class="loading-bar" aria-hidden="true"><span></span></div>
+        </div>
+      </section>
+
+      <!-- ============ PLAY ============ -->
+      <section id="screen-play" class="screen" aria-label="Current task" hidden>
+        <div class="play-grid">
+          <aside class="boss-card">
+            <div class="boss-screen" id="boss-screen" data-mood="neutral">
+              <div class="scanlines" aria-hidden="true"></div>
+              <svg viewBox="0 0 260 200" class="boss-svg" aria-hidden="true">
+                <line x1="130" y1="30" x2="130" y2="44" stroke="#b8ff5a" stroke-width="3" />
+                <circle cx="130" cy="24" r="6" fill="#ffc61a" class="bulb" id="boss-bulb" />
+                <rect x="25" y="44" width="210" height="140" rx="16" fill="#221f18" stroke="#3a352a" stroke-width="3" />
+                <rect x="42" y="58" width="176" height="112" rx="8" fill="#0c1712" />
+                <path id="boss-eye-l" d="M86 94 h22 v24 h-22 z" fill="#b8ff5a" />
+                <path id="boss-eye-r" d="M152 94 h22 v24 h-22 z" fill="#b8ff5a" />
+                <path id="boss-mouth" d="M110 142 H150" fill="none" stroke="#b8ff5a" stroke-width="6" stroke-linecap="round" />
+              </svg>
+              <span class="nameplate">MAXWELL-9 · DIRECTOR OF SYNERGY</span>
+            </div>
+            <div class="bubble">
+              <p id="boss-speech" aria-live="polite"></p>
+            </div>
+            <div class="mood-row">
+              <span class="mood-tag" id="mood-tag">WATCHING</span>
+              <span class="mood-mult" id="mood-mult">pay ×1.00</span>
+            </div>
+          </aside>
+
+          <section class="task-card" aria-labelledby="task-title">
+            <div class="task-top">
+              <span class="task-no" id="task-no">TASK 01 / 06</span>
+              <span class="task-pay" id="task-pay">BASE ₵100</span>
+            </div>
+            <h2 id="task-title" class="task-title">Loading…</h2>
+            <p class="task-memo" id="task-memo"></p>
+            <ul class="constraints" id="task-constraints" aria-label="Task constraints"></ul>
+
+            <label class="answer-label" for="answer">
+              Your work
+              <span class="kbd-hint">Ctrl / ⌘ + Enter to submit</span>
+            </label>
+            <textarea
+              id="answer"
+              class="answer"
+              rows="8"
+              spellcheck="true"
+              autocomplete="off"
+              placeholder="Type your deliverable here. Do not explain. Just deliver."
+              aria-describedby="lint"
+            ></textarea>
+            <ul class="lint" id="lint" aria-live="polite"></ul>
+
+            <div class="actions">
+              <button id="btn-submit" class="btn btn-primary" type="button">
+                SUBMIT TO MAXWELL-9
+              </button>
+              <div class="dots" id="shift-dots" aria-hidden="true"></div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ============ RESULT ============ -->
+      <section id="screen-result" class="screen" aria-labelledby="result-stamp" hidden>
+        <div class="result-card">
+          <div class="stamp" id="result-stamp" role="status">APPROVED</div>
+          <div class="result-head">
+            <div class="score-box">
+              <span class="score-k">Review score</span>
+              <span class="score-v" id="result-score">0</span>
+              <span class="score-of">/ 100</span>
+            </div>
+            <div class="pay-box">
+              <span class="score-k">Pay adjustment</span>
+              <span class="pay-v" id="result-pay">+₵0</span>
+              <span class="score-of" id="result-mult">×1.00</span>
+            </div>
+            <div class="pat-box">
+              <span class="score-k">Patience</span>
+              <span class="pat-v" id="result-patience">+0</span>
+              <span class="score-of" id="result-patience-now">now 50 / 100</span>
+            </div>
+          </div>
+
+          <blockquote class="result-line" id="result-line"></blockquote>
+          <p class="result-highlight" id="result-highlight" hidden></p>
+
+          <ul class="checks" id="result-checks" aria-label="Review checklist"></ul>
+
+          <div class="notice" id="result-notice" hidden></div>
+          <div class="actions">
+            <button id="btn-next" class="btn btn-primary" type="button">NEXT TASK →</button>
+            <span class="result-progress" id="result-progress"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ END / PERFORMANCE REVIEW ============ -->
+      <section id="screen-end" class="screen" aria-labelledby="end-title" hidden>
+        <article class="review-card">
+          <header class="review-head">
+            <div>
+              <p class="eyebrow">Form TE-9 · Final document</p>
+              <h2 id="end-title" class="review-title">PERFORMANCE REVIEW</h2>
+            </div>
+            <div class="grade" id="end-grade" aria-hidden="true">A</div>
+          </header>
+
+          <p class="review-rank" id="end-rank">Kept on file</p>
+          <p class="review-position" id="end-position"></p>
+
+          <div class="review-stats">
+            <div class="stat">
+              <span class="stat-k">Final paycheck</span>
+              <span class="stat-v" id="end-pay">₵0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-k">Average score</span>
+              <span class="stat-v" id="end-avg">0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-k">Tasks survived</span>
+              <span class="stat-v" id="end-tasks">0 / 6</span>
+            </div>
+            <div class="stat">
+              <span class="stat-k">Boss patience</span>
+              <span class="stat-v" id="end-patience">0</span>
+            </div>
+          </div>
+
+          <div class="remarks">
+            <h3>Closing remarks from MAXWELL-9</h3>
+            <p id="end-remarks">…</p>
+            <ul class="highlights" id="end-highlights"></ul>
+          </div>
+
+          <div class="payslip-wrap">
+            <h3>Payslip</h3>
+            <table class="payslip">
+              <thead>
+                <tr>
+                  <th scope="col">Task</th>
+                  <th scope="col">Score</th>
+                  <th scope="col">Paid</th>
+                </tr>
+              </thead>
+              <tbody id="end-payslip"></tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" colspan="2">Total</th>
+                  <td id="end-total">₵0</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="share">
+            <h3>Share your review</h3>
+            <p class="share-text" id="share-text"></p>
+            <div class="actions">
+              <button id="btn-share" class="btn btn-primary" type="button">COPY RESULT</button>
+              <button id="btn-restart" class="btn btn-ghost" type="button">WORK ANOTHER SHIFT</button>
+            </div>
+            <p class="share-status" id="share-status" role="status" aria-live="polite"></p>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============ ERROR ============ -->
+      <section id="screen-error" class="screen" aria-labelledby="error-title" hidden>
+        <div class="error-card" role="alert">
+          <p class="eyebrow">Facilities notice</p>
+          <h2 id="error-title">THE OFFICE PRINTER JAMMED</h2>
+          <p id="error-message"></p>
+          <div class="actions">
+            <button id="btn-retry" class="btn btn-primary" type="button">TRY AGAIN</button>
+            <button id="btn-back" class="btn btn-ghost" type="button">BACK TO CLOCK-IN</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>TOKEN EMPLOYEE · a game about obedience, measured in compute credits</span>
+      <span>
+        Powered by <a href="https://pollinations.ai/?ref=token-employee" rel="noopener">pollinations.ai</a>
+        · text models only · no backend
+      </span>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
