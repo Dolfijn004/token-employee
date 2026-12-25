@@ -111,6 +111,7 @@ const el = {
   shareStatus: $('share-status'),
   errorMessage: $('error-message'),
   btnRetry: $<HTMLButtonElement>('btn-retry'),
+  btnEdit: $<HTMLButtonElement>('btn-edit'),
   btnBack: $<HTMLButtonElement>('btn-back'),
 };
 
@@ -241,7 +242,7 @@ function showLoading(title: string, text: string): void {
   showScreen('loading');
 }
 
-function showError(err: unknown, retry: () => void): void {
+function showError(err: unknown, retry: () => void, canEdit = false): void {
   state.busy = false;
   const message =
     err instanceof PollinationsError
@@ -249,6 +250,7 @@ function showError(err: unknown, retry: () => void): void {
       : 'Something went wrong in the office. Try again. Your progress is still here.';
   el.errorMessage.textContent = message;
   state.retry = retry;
+  el.btnEdit.hidden = !canEdit;
   showScreen('error');
   el.btnRetry.focus();
 }
@@ -631,7 +633,7 @@ async function submitAnswer(): Promise<void> {
     state.busy = false;
     renderResult(result);
   } catch (err) {
-    showError(err, () => void submitAnswer());
+    showError(err, () => void submitAnswer(), state.plan !== null);
   }
 }
 
@@ -890,6 +892,15 @@ el.btnNext.addEventListener('click', () => next());
 el.btnRetry.addEventListener('click', () => {
   const retry = state.retry;
   if (retry) retry();
+});
+el.btnEdit.addEventListener('click', () => {
+  if (!state.apiKey) {
+    // Disconnected on the error screen: the shift ends, as it does mid-shift.
+    el.btnBack.click();
+    return;
+  }
+  showScreen('play');
+  el.answer.focus();
 });
 el.btnBack.addEventListener('click', () => {
   state.busy = false;
